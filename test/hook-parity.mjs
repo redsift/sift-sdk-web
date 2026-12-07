@@ -41,7 +41,7 @@ const { renderToStaticMarkup } = await import('react-dom/server');
 const { useSiftView } = await import('../dist/react.mjs');
 const { createSiftView } = await import('../dist/sift-sdk-web.mjs');
 
-const CLIENT = 'https://app.redsift.com';
+const CLIENT = 'https://app.redsift.io';
 
 let hookView = null;
 function Probe() {
@@ -57,6 +57,7 @@ const classView = createSiftView({}, { clientOrigin: CLIENT });
 // Every member of the protocol surface, on both. A member added to one and
 // forgotten on the other fails here.
 const SHARED_MEMBERS = [
+  'registerHostedRead',
   'publish',
   'notifyClient',
   '_initPlugins',
@@ -266,12 +267,34 @@ assert.strictEqual(
   'the probe plugin started'
 );
 
+fakeWindow.top = fakeParent;
+fakeWindow.location.ancestorOrigins = [CLIENT];
+fakeWindow.isSecureContext = true;
+let registered;
+fakeWindow.document.modelContext = {
+  registerTool(tool, options) {
+    registered = { tool, options };
+  },
+};
+const read = {
+  name: 'summary',
+  description: 'Read the current report',
+  read: () => ({ count: 3 }),
+};
+const call = { signal: new AbortController().signal };
+liveView.registerHostedRead(read);
+const hookRead = registered;
+assert.deepStrictEqual(hookRead.options.exposedTo, [CLIENT]);
+assert.deepStrictEqual(hookRead.tool.execute({}, call), { count: 3 });
+
 const beforeUnmount = liveParams;
 TestRenderer.act(() => {
   tree.unmount();
 });
 assert.deepStrictEqual(windowListeners, [], 'unmount removes the listener');
 assert.strictEqual(probeStopped, true, 'unmount stops the plugins');
+assert.ok(hookRead.options.signal.aborted);
+assert.throws(() => hookRead.tool.execute({}, call), /unavailable/);
 assert.strictEqual(stopArgs.contextType, 'view', 'stop gets the context type');
 assert.deepStrictEqual(
   Object.keys(stopArgs.context ?? {}),
@@ -281,6 +304,64 @@ assert.deepStrictEqual(
 
 // ...and the class's teardown agrees, member for member
 let classStopArgs = null;
+for (const shell of [
+  CLIENT,
+  'https://app.alpha.redsift.tech',
+  'https://app.redsift.cloud',
+  'https://app.eu.redsift.cloud',
+  'https://app.us.redsift.cloud',
+]) {
+  fakeWindow.location.ancestorOrigins = [shell];
+  const view = createSiftView({}, { clientOrigin: shell });
+  const revoke = view.registerHostedRead(read);
+  assert.deepStrictEqual(registered.options.exposedTo, [shell]);
+  assert.throws(
+    () => registered.tool.execute({ domain: 'different' }, call),
+    /no arguments/
+  );
+  assert.throws(
+    () => registered.tool.execute({}, { signal: AbortSignal.abort() }),
+    /unavailable/
+  );
+  revoke();
+  assert.ok(registered.options.signal.aborted);
+  view.registerHostedRead(read);
+  view.destroy();
+  assert.throws(() => registered.tool.execute({}, call), /unavailable/);
+  assert.equal(view.registerHostedRead(read), undefined);
+}
+fakeWindow.location.ancestorOrigins = [CLIENT];
+const other = createSiftView({}, { clientOrigin: 'https://other.example' });
+assert.equal(other.registerHostedRead(read), undefined);
+other.destroy();
+const wildcard = createSiftView({}, { clientOrigin: '*' });
+for (const ancestor of [
+  'https://other.example',
+  CLIENT + '.example',
+  CLIENT + ':8443',
+  undefined,
+]) {
+  fakeWindow.location.ancestorOrigins = ancestor ? [ancestor] : [];
+  assert.equal(wildcard.registerHostedRead(read), undefined);
+}
+fakeWindow.location.ancestorOrigins = [CLIENT];
+fakeWindow.top = {};
+assert.equal(wildcard.registerHostedRead(read), undefined);
+fakeWindow.top = fakeParent;
+fakeWindow.isSecureContext = false;
+assert.equal(wildcard.registerHostedRead(read), undefined);
+fakeWindow.isSecureContext = true;
+fakeWindow.document.modelContext.registerTool = (tool, options) => {
+  registered = { tool, options };
+  return Promise.reject(new Error('permission policy'));
+};
+wildcard.registerHostedRead(read);
+await Promise.resolve();
+assert.ok(registered.options.signal.aborted);
+delete fakeWindow.document.modelContext;
+assert.equal(wildcard.registerHostedRead(read), undefined);
+wildcard.destroy();
+
 const teardownView = createSiftView({}, { clientOrigin: CLIENT });
 teardownView._pluginManager._pluginFactory = [
   class extends ProbePlugin {

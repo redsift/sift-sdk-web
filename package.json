@@ -1,6 +1,6 @@
 {
   "name": "@redsift/sift-sdk-web",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "description": "SDK for developing web-based Sifts.",
   "main": "dist/sift-sdk-web.mjs",
   "module": "dist/sift-sdk-web.mjs",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.0
+
+- Add scoped, argument-free WebMCP reads to both Sift view APIs. The browser exposes a read to the active, approved platform shell when it delegates access to the iframe. Consumers can revoke it immediately, and view teardown revokes outstanding reads.
+
 ## 3.0.1
 
 - Add `params.completed` to `loadViewCallback`: `false` for an HTML preview

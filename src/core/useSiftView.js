@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createHostedReads } from '../lib/hosted-reads';
 import PluginManager from '../lib/plugin-manager';
 import Observable from '@redsift/observable';
 import { resolveMessagePolicy } from '../lib/message-security';
@@ -24,6 +25,9 @@ const useSiftView = (props = {}) => {
   // — an unresolvable client origin is a broken deployment, not a fallback.
   const [messagePolicy] = useState(() =>
     resolveMessagePolicy({ clientOrigin })
+  );
+  const [hostedReads] = useState(() =>
+    createHostedReads(window, messagePolicy)
   );
   const [params, setParams] = useState(null);
 
@@ -54,6 +58,7 @@ const useSiftView = (props = {}) => {
   const siftView = useMemo(() => {
     return {
       resizeHandler: null,
+      registerHostedRead: hostedReads.registerHostedRead,
       proxy,
       controller,
       pluginManager,
@@ -76,7 +81,7 @@ const useSiftView = (props = {}) => {
         }
       },
     };
-  }, [proxy, controller, pluginManager, outbound, plugins]);
+  }, [proxy, controller, pluginManager, outbound, plugins, hostedReads]);
 
   const siftViewRef = useRef(siftView);
 
@@ -98,9 +103,10 @@ const useSiftView = (props = {}) => {
       window.removeEventListener('message', messageHandler, false);
       // Plugins hold global listeners (activity tracking, history sync):
       // stop them too, or they outlive the unmounted view
+      hostedReads.revokeAll();
       plugins.stopPlugins();
     };
-  }, [controller, messagePolicy, plugins, proxy]);
+  }, [controller, messagePolicy, plugins, proxy, hostedReads]);
 
   return useMemo(() => [params, siftView], [params, siftView]);
 };

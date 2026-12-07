@@ -35,6 +35,7 @@ view.showOAuthPopup({ provider: 'google', options: { email: 'a@b.co' } });
 view.navigate({ href: '/x', openInNewTab: true });
 view.login({ redirectUri: '/back' });
 view.logout();
+view.registerHostedRead({ name: 'read', description: 'Read the view', read: () => ({ count: 1 }) })?.();
 view.destroy();
 view.controller.subscribe('topic', (message) => void message);
 const plugin = view.getPlugin<{ setup(o: unknown): void }>({ id: 'sync-history' });

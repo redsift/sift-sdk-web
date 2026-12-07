@@ -80,11 +80,21 @@ export interface SetupSyncHistoryRequest {
   initialPath?: string | null;
 }
 
+/** An argument-free, synchronous read of product-authorised data. */
+export interface HostedReadDefinition {
+  name: string;
+  description: string;
+  /** Read the current authorised snapshot synchronously. */
+  read(): Record<string, unknown>;
+}
+
 /**
  * Base class for a sift's view. Subclass it, or use {@link createSiftView},
  * and implement the lifecycle hooks the client calls.
  */
 export class SiftView {
+  /** Expose an argument-free read to the active Red Sift shell. Call the returned cleanup when its scope changes. */
+  registerHostedRead(definition: HostedReadDefinition): (() => void) | undefined;
   /** @throws if no client origin can be resolved — see {@link SiftViewOptions.clientOrigin} */
   constructor(options?: SiftViewOptions);
 
