@@ -57,7 +57,7 @@ const classView = createSiftView({}, { clientOrigin: CLIENT });
 // Every member of the protocol surface, on both. A member added to one and
 // forgotten on the other fails here.
 const SHARED_MEMBERS = [
-  'registerHostedRead',
+  'registerHostedTool',
   'publish',
   'notifyClient',
   '_initPlugins',
@@ -279,13 +279,16 @@ fakeWindow.document.modelContext = {
 const read = {
   name: 'summary',
   description: 'Read the current report',
-  read: () => ({ count: 3 }),
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  annotations: { readOnlyHint: true },
+  execute: () => ({ count: 3 }),
 };
 const call = { signal: new AbortController().signal };
-liveView.registerHostedRead(read);
+liveView.registerHostedTool(read);
 const hookRead = registered;
 assert.deepStrictEqual(hookRead.options.exposedTo, [CLIENT]);
-assert.deepStrictEqual(hookRead.tool.execute({}, call), { count: 3 });
+assert.deepStrictEqual(await hookRead.tool.execute({}, call), { count: 3 });
+assert.deepStrictEqual(hookRead.tool.annotations, { readOnlyHint: true });
 
 const beforeUnmount = liveParams;
 TestRenderer.act(() => {
@@ -294,7 +297,7 @@ TestRenderer.act(() => {
 assert.deepStrictEqual(windowListeners, [], 'unmount removes the listener');
 assert.strictEqual(probeStopped, true, 'unmount stops the plugins');
 assert.ok(hookRead.options.signal.aborted);
-assert.throws(() => hookRead.tool.execute({}, call), /unavailable/);
+await assert.rejects(hookRead.tool.execute({}, call), { name: 'AbortError' });
 assert.strictEqual(stopArgs.contextType, 'view', 'stop gets the context type');
 assert.deepStrictEqual(
   Object.keys(stopArgs.context ?? {}),
@@ -313,26 +316,77 @@ for (const shell of [
 ]) {
   fakeWindow.location.ancestorOrigins = [shell];
   const view = createSiftView({}, { clientOrigin: shell });
-  const revoke = view.registerHostedRead(read);
+  const revoke = view.registerHostedTool(read);
   assert.deepStrictEqual(registered.options.exposedTo, [shell]);
-  assert.throws(
-    () => registered.tool.execute({ domain: 'different' }, call),
-    /no arguments/
-  );
-  assert.throws(
-    () => registered.tool.execute({}, { signal: AbortSignal.abort() }),
-    /unavailable/
+  assert.deepStrictEqual(registered.tool.inputSchema, read.inputSchema);
+  await assert.rejects(
+    registered.tool.execute({}, { signal: AbortSignal.abort() }),
+    { name: 'AbortError' }
   );
   revoke();
   assert.ok(registered.options.signal.aborted);
-  view.registerHostedRead(read);
+  view.registerHostedTool(read);
   view.destroy();
-  assert.throws(() => registered.tool.execute({}, call), /unavailable/);
-  assert.equal(view.registerHostedRead(read), undefined);
+  await assert.rejects(registered.tool.execute({}, call), {
+    name: 'AbortError',
+  });
+  assert.equal(view.registerHostedTool(read), undefined);
 }
 fakeWindow.location.ancestorOrigins = [CLIENT];
+// A product-owned review controls the write. The SDK forwards schema, input
+// and the combined signal, whether the caller cancels or the view expires.
+const writingView = createSiftView({}, { clientOrigin: CLIENT });
+let confirm;
+let count = 0;
+let runningSignal;
+const action = {
+  name: 'add_count',
+  description: 'Review an increment',
+  inputSchema: {
+    type: 'object',
+    properties: { amount: { type: 'integer' } },
+    required: ['amount'],
+  },
+  annotations: { consequentialHint: true },
+  async execute({ amount }, { signal }) {
+    if (!Number.isSafeInteger(amount)) throw new Error('Invalid amount');
+    runningSignal = signal;
+    const approved = await new Promise((resolve) => {
+      confirm = resolve;
+    });
+    signal.throwIfAborted();
+    if (approved) count += amount;
+    return { count };
+  },
+};
+const revokeAction = writingView.registerHostedTool(action);
+const write = registered.tool;
+assert.deepStrictEqual(write.annotations, action.annotations);
+assert.deepStrictEqual(write.inputSchema, action.inputSchema);
+await assert.rejects(write.execute({ amount: 'one' }, call), /Invalid amount/);
+let pending = write.execute({ amount: 2 }, call);
+assert.equal(count, 0);
+confirm(false);
+assert.deepStrictEqual(await pending, { count: 0 });
+pending = write.execute({ amount: 2 }, call);
+confirm(true);
+assert.deepStrictEqual(await pending, { count: 2 });
+const invocation = new AbortController();
+pending = write.execute({ amount: 4 }, { signal: invocation.signal });
+invocation.abort();
+assert.ok(runningSignal.aborted);
+confirm(true);
+await assert.rejects(pending, { name: 'AbortError' });
+pending = write.execute({ amount: 8 }, call);
+revokeAction();
+assert.ok(runningSignal.aborted);
+confirm(true);
+await assert.rejects(pending, { name: 'AbortError' });
+assert.equal(count, 2);
+writingView.destroy();
+
 const other = createSiftView({}, { clientOrigin: 'https://other.example' });
-assert.equal(other.registerHostedRead(read), undefined);
+assert.equal(other.registerHostedTool(read), undefined);
 other.destroy();
 const wildcard = createSiftView({}, { clientOrigin: '*' });
 for (const ancestor of [
@@ -342,24 +396,24 @@ for (const ancestor of [
   undefined,
 ]) {
   fakeWindow.location.ancestorOrigins = ancestor ? [ancestor] : [];
-  assert.equal(wildcard.registerHostedRead(read), undefined);
+  assert.equal(wildcard.registerHostedTool(read), undefined);
 }
 fakeWindow.location.ancestorOrigins = [CLIENT];
 fakeWindow.top = {};
-assert.equal(wildcard.registerHostedRead(read), undefined);
+assert.equal(wildcard.registerHostedTool(read), undefined);
 fakeWindow.top = fakeParent;
 fakeWindow.isSecureContext = false;
-assert.equal(wildcard.registerHostedRead(read), undefined);
+assert.equal(wildcard.registerHostedTool(read), undefined);
 fakeWindow.isSecureContext = true;
 fakeWindow.document.modelContext.registerTool = (tool, options) => {
   registered = { tool, options };
   return Promise.reject(new Error('permission policy'));
 };
-wildcard.registerHostedRead(read);
+wildcard.registerHostedTool(read);
 await Promise.resolve();
 assert.ok(registered.options.signal.aborted);
 delete fakeWindow.document.modelContext;
-assert.equal(wildcard.registerHostedRead(read), undefined);
+assert.equal(wildcard.registerHostedTool(read), undefined);
 wildcard.destroy();
 
 const teardownView = createSiftView({}, { clientOrigin: CLIENT });

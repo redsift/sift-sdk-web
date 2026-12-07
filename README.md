@@ -349,21 +349,25 @@ construction. `options` is passed to the `SiftView` constructor.
 `registerEmailClientController` are deprecated no-ops kept for compatibility;
 they only log.
 
-### Hosted WebMCP reads
+### Hosted WebMCP tools
 
-A class view or the view returned by `useSiftView` can call `registerHostedRead` after the product has checked access and loaded its data:
+Both `SiftView` and the view returned by `useSiftView` expose `registerHostedTool`. Supply the product's input schema, annotations and execution handler. For example, a loaded report can register a read:
 
 ```js
-const revoke = view.registerHostedRead({
+const revoke = view.registerHostedTool({
   name: 'get_current_summary',
   description: 'Read the currently displayed summary.',
-  read: () => ({ total: summary.total }),
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  annotations: { readOnlyHint: true },
+  execute: () => ({ total: summary.total }),
 });
 ```
 
-Call `revoke?.()` when the selection, identity, permissions or data changes. Register a fresh read once the replacement data is authorised and ready. View teardown also revokes outstanding handles. Missing browser support or frame delegation leaves ordinary Sift behaviour available.
+A state-changing tool uses the same method. Validate the input, check the current user's permissions and use the product's own confirmation UI for consequential actions. Pass the execution signal to pending work and recheck it before committing a confirmed change. Aborting does not roll back a completed write.
 
-The shell controls rollout through its iframe permissions policy. Reads are exposed only to the actual direct parent when it is an exact alpha, staging, UK, EU or US Red Sift app origin. The ordinary messaging protocol's referrer and wildcard options cannot add a WebMCP consumer.
+Call `revoke?.()` when the selection, identity, permissions or data changes. Register again once the new scope is ready. Cleanup and view teardown revoke outstanding handles and signal active handlers. A missing native API or withheld iframe delegation leaves the ordinary Sift UI available.
+
+The shell controls rollout through its iframe permissions policy. The SDK exposes a tool only to the actual direct parent when it is an exact alpha, staging, UK, EU or US Red Sift app origin. A messaging referrer or wildcard cannot add a WebMCP consumer.
 
 ### `class SiftView`
 

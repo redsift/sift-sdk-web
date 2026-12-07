@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createHostedReads } from '../lib/hosted-reads';
+import { createHostedTools } from '../lib/hosted-tools';
 import PluginManager from '../lib/plugin-manager';
 import Observable from '@redsift/observable';
 import { resolveMessagePolicy } from '../lib/message-security';
@@ -26,8 +26,8 @@ const useSiftView = (props = {}) => {
   const [messagePolicy] = useState(() =>
     resolveMessagePolicy({ clientOrigin })
   );
-  const [hostedReads] = useState(() =>
-    createHostedReads(window, messagePolicy)
+  const [hostedTools] = useState(() =>
+    createHostedTools(window, messagePolicy)
   );
   const [params, setParams] = useState(null);
 
@@ -58,7 +58,7 @@ const useSiftView = (props = {}) => {
   const siftView = useMemo(() => {
     return {
       resizeHandler: null,
-      registerHostedRead: hostedReads.registerHostedRead,
+      registerHostedTool: hostedTools.registerHostedTool,
       proxy,
       controller,
       pluginManager,
@@ -81,7 +81,7 @@ const useSiftView = (props = {}) => {
         }
       },
     };
-  }, [proxy, controller, pluginManager, outbound, plugins, hostedReads]);
+  }, [proxy, controller, pluginManager, outbound, plugins, hostedTools]);
 
   const siftViewRef = useRef(siftView);
 
@@ -103,10 +103,10 @@ const useSiftView = (props = {}) => {
       window.removeEventListener('message', messageHandler, false);
       // Plugins hold global listeners (activity tracking, history sync):
       // stop them too, or they outlive the unmounted view
-      hostedReads.revokeAll();
+      hostedTools.revokeAll();
       plugins.stopPlugins();
     };
-  }, [controller, messagePolicy, plugins, proxy, hostedReads]);
+  }, [controller, messagePolicy, plugins, proxy, hostedTools]);
 
   return useMemo(() => [params, siftView], [params, siftView]);
 };

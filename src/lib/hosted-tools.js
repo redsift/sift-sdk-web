@@ -1,5 +1,5 @@
-// The shell controls rollout by delegating the browser's tools permission to
-// its active Sift iframe. A different embedder cannot opt itself into a read.
+// Hosts delegate the tools permission to their active iframe. A different
+// embedder cannot opt itself into a product's tools.
 const shellOrigins = new Set([
   'https://app.alpha.redsift.tech',
   'https://app.redsift.io',
@@ -8,10 +8,10 @@ const shellOrigins = new Set([
   'https://app.us.redsift.cloud',
 ]);
 
-export function createHostedReads(frame, messagePolicy) {
+export function createHostedTools(frame, messagePolicy) {
   const registrations = new Set();
 
-  function registerHostedRead({ name, description, read }) {
+  function registerHostedTool({ execute, ...definition }) {
     const shell = frame.location?.ancestorOrigins?.[0];
     if (
       !frame.isSecureContext ||
@@ -35,26 +35,13 @@ export function createHostedReads(frame, messagePolicy) {
       controller = new AbortController();
       registrations.add(revoke);
       const tool = {
-        name,
-        description,
-        inputSchema: {
-          type: 'object',
-          properties: {},
-          additionalProperties: false,
-        },
-        annotations: { readOnlyHint: true },
-        execute(input, { signal }) {
-          if (controller.signal.aborted || signal.aborted)
-            throw new Error('Read unavailable');
-          if (
-            !input ||
-            typeof input !== 'object' ||
-            Array.isArray(input) ||
-            Object.keys(input).length
-          ) {
-            throw new Error('This read takes no arguments');
-          }
-          return read();
+        ...definition,
+        async execute(input, { signal: invocation }) {
+          const signal = AbortSignal.any([controller.signal, invocation]);
+          signal.throwIfAborted();
+          const result = await execute(input, { signal });
+          signal.throwIfAborted();
+          return result;
         },
       };
       Promise.resolve(
@@ -73,5 +60,5 @@ export function createHostedReads(frame, messagePolicy) {
   function revokeAll() {
     for (const revoke of registrations) revoke();
   }
-  return { registerHostedRead, revokeAll };
+  return { registerHostedTool, revokeAll };
 }

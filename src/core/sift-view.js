@@ -1,4 +1,4 @@
-import { createHostedReads } from '../lib/hosted-reads';
+import { createHostedTools } from '../lib/hosted-tools';
 import PluginManager from '../lib/plugin-manager';
 import Observable from '@redsift/observable';
 import { resolveMessagePolicy } from '../lib/message-security';
@@ -24,7 +24,7 @@ export default class SiftView {
     this._proxy = parent;
     // Throws when no origin can be resolved: see resolveMessagePolicy
     const policy = resolveMessagePolicy({ clientOrigin });
-    this._hostedReads = createHostedReads(window, policy);
+    this._hostedTools = createHostedTools(window, policy);
     this._trustedOrigins = policy.trustedOrigins;
     this._targetOrigin = policy.targetOrigin;
     this.controller = new Observable();
@@ -91,8 +91,8 @@ export default class SiftView {
     return this._core.notifyClient(topic, value);
   }
 
-  registerHostedRead(definition) {
-    return this._hostedReads?.registerHostedRead(definition);
+  registerHostedTool(definition) {
+    return this._hostedTools?.registerHostedTool(definition);
   }
 
   _registerMessageListeners() {
@@ -102,8 +102,8 @@ export default class SiftView {
   // Tears the view down, e.g. in tests or single-page-app navigation:
   // unregisters the window message listener and stops any active plugins
   destroy() {
-    this._hostedReads?.revokeAll();
-    this._hostedReads = null;
+    this._hostedTools?.revokeAll();
+    this._hostedTools = null;
     window.removeEventListener('message', this._messageHandler, false);
     this._core.stopPlugins();
   }

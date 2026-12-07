@@ -35,7 +35,10 @@ view.showOAuthPopup({ provider: 'google', options: { email: 'a@b.co' } });
 view.navigate({ href: '/x', openInNewTab: true });
 view.login({ redirectUri: '/back' });
 view.logout();
-view.registerHostedRead({ name: 'read', description: 'Read the view', read: () => ({ count: 1 }) })?.();
+view.registerHostedTool({
+  name: 'summary', description: 'Read the view', inputSchema: { type: 'object' },
+  annotations: { readOnlyHint: true }, execute: () => ({ count: 1 }),
+})?.();
 view.destroy();
 view.controller.subscribe('topic', (message) => void message);
 const plugin = view.getPlugin<{ setup(o: unknown): void }>({ id: 'sync-history' });
@@ -87,6 +90,14 @@ function useIt() {
   if (params) void params.data;
   siftView.notifyClient('openRadarChatBot', { product: 'ondmarc' });
   siftView.publish('t', 1);
+  siftView.registerHostedTool<{ name: string }>({
+    name: 'prepare_rename', description: 'Review a new name',
+    inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+    async execute(input, { signal }) {
+      signal.throwIfAborted();
+      return { review: input.name };
+    },
+  })?.();
   return siftView;
 }
 void useIt;

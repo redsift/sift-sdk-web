@@ -6,7 +6,7 @@
  * React tree re-renders on them.
  */
 import {
-  HostedReadDefinition,
+  SiftView,
   NavigateRequest,
   OAuthPopupRequest,
   Observable,
@@ -31,7 +31,7 @@ export interface UseSiftViewProps {
  * dependency arrays.
  */
 export interface SiftViewApi {
-  registerHostedRead(definition: HostedReadDefinition): (() => void) | undefined;
+  registerHostedTool: SiftView['registerHostedTool'];
   /** Messages the controller published to this view. */
   controller: Observable;
   /** Relays a message to the sift's controller, via the client. */

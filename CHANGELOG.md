@@ -2,7 +2,7 @@
 
 ## 3.1.0
 
-- Add scoped, argument-free WebMCP reads to both Sift view APIs. The browser exposes a read to the active, approved platform shell when it delegates access to the iframe. Consumers can revoke it immediately, and view teardown revokes outstanding reads.
+- Add scoped WebMCP tool registration to both Sift view APIs. Products can define read-only or state-changing tools with input schemas and asynchronous execution. The browser exposes them only to the active approved shell. View teardown or explicit cleanup revokes tools and signals in-flight calls.
 
 ## 3.0.1
 
