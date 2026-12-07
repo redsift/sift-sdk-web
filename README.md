@@ -191,13 +191,13 @@ component and, on unmount, removes it and stops any plugins it started.
 
 The client drives the whole sequence; both halves only respond.
 
-| #   | Direction           | Message                                              | What happens                                                                                                            |
-| --- | ------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| 1   | client → controller | `init`                                               | The SDK opens the sift's storage, then replies `initCallback`.                                                          |
-| 2   | client → controller | `initPlugins`, `loadView`, `startPlugins`            | Sent on `initCallback`. Your `loadView({ type, sizeClass, params })` runs.                                              |
+| #   | Direction           | Message                                              | What happens                                                                                                                                                                |
+| --- | ------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | client → controller | `init`                                               | The SDK opens the sift's storage, then replies `initCallback`.                                                                                                              |
+| 2   | client → controller | `initPlugins`, `loadView`, `startPlugins`            | Sent on `initCallback`. Your `loadView({ type, sizeClass, params })` runs.                                                                                                  |
 | 3   | controller → client | `loadViewCallback`                                   | Carries `params.completed` and `result: { html, data }`. A promised-data HTML preview has `completed: false`; synchronous results and resolved data have `completed: true`. |
-| 4   | client → view       | _(iframe `src` set to the sift's web root + `html`)_ | The view page loads and constructs `SiftView` / mounts the hook.                                                        |
-| 5   | client → view       | `_initPlugins`, `presentView`, `_startPlugins`       | Sent on iframe load. Your `presentView(params)` runs, `params.data` being what step 3 delivered.                        |
+| 4   | client → view       | _(iframe `src` set to the sift's web root + `html`)_ | The view page loads and constructs `SiftView` / mounts the hook.                                                                                                            |
+| 5   | client → view       | `_initPlugins`, `presentView`, `_startPlugins`       | Sent on iframe load. Your `presentView(params)` runs, `params.data` being what step 3 delivered.                                                                            |
 
 After that the channel is bidirectional and event-driven: the view publishes to
 the controller and notifies the client, the controller publishes to the view,
@@ -264,13 +264,13 @@ your `loadThreadListView`, answered with `getThreadRowDisplayInfoCallback`).
 
 ### Controller → client
 
-| `method`                 | Payload                                                           | Sent by                                                               |
-| ------------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `initCallback`           | `result`: the `init` params                                       | the SDK, after storage is open                                        |
+| `method`                 | Payload                                                                      | Sent by                                                                                      |
+| ------------------------ | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `initCallback`           | `result`: the `init` params                                                  | the SDK, after storage is open                                                               |
 | `loadViewCallback`       | `params: { user, sift, type, sizeClass, completed, result: { html, data } }` | the SDK; `completed: false` for an HTML preview, `true` for a synchronous or resolved result |
-| `loadViewFailedCallback` | `params: { user, sift, type, sizeClass, error: { message } }`     | the SDK, when `loadView` throws, returns a non-object, or rejects     |
-| `notifyView`             | `params: { topic, value }`                                        | `controller.publish(topic, value)` — the client relays it to the view |
-| `notifyClient`           | `params: { topic, value }`                                        | `controller.emailclient.goto(...)` / `.close()`                       |
+| `loadViewFailedCallback` | `params: { user, sift, type, sizeClass, error: { message } }`                | the SDK, when `loadView` throws, returns a non-object, or rejects                            |
+| `notifyView`             | `params: { topic, value }`                                                   | `controller.publish(topic, value)` — the client relays it to the view                        |
+| `notifyClient`           | `params: { topic, value }`                                                   | `controller.emailclient.goto(...)` / `.close()`                                              |
 
 ### Client → view
 
@@ -348,6 +348,26 @@ construction. `options` is passed to the `SiftView` constructor.
 `registerSiftView`, `registerSiftController` and
 `registerEmailClientController` are deprecated no-ops kept for compatibility;
 they only log.
+
+### Hosted WebMCP tools
+
+Both `SiftView` and the view returned by `useSiftView` expose `registerHostedTool`. Supply the product's input schema, annotations and execution handler. For example, a loaded report can register a read:
+
+```js
+const revoke = view.registerHostedTool({
+  name: 'get_current_summary',
+  description: 'Read the currently displayed summary.',
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  annotations: { readOnlyHint: true },
+  execute: () => ({ total: summary.total }),
+});
+```
+
+A state-changing tool uses the same method. Validate the input, check the current user's permissions and use the product's own confirmation UI for consequential actions. Pass the execution signal to pending work and recheck it before committing a confirmed change. Aborting does not roll back a completed write.
+
+Call `revoke?.()` when the selection, identity, permissions or data changes. Register again once the new scope is ready. Cleanup and view teardown revoke outstanding handles and signal active handlers. A missing native API or withheld iframe delegation leaves the ordinary Sift UI available.
+
+The shell controls rollout through its iframe permissions policy. The SDK exposes a tool only to the actual direct parent when it is an exact alpha, staging, UK, EU or US Red Sift app origin. A messaging referrer or wildcard cannot add a WebMCP consumer.
 
 ### `class SiftView`
 

@@ -6,6 +6,7 @@
  * React tree re-renders on them.
  */
 import {
+  SiftView,
   NavigateRequest,
   OAuthPopupRequest,
   Observable,
@@ -30,6 +31,7 @@ export interface UseSiftViewProps {
  * dependency arrays.
  */
 export interface SiftViewApi {
+  registerHostedTool: SiftView['registerHostedTool'];
   /** Messages the controller published to this view. */
   controller: Observable;
   /** Relays a message to the sift's controller, via the client. */

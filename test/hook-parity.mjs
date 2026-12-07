@@ -41,7 +41,7 @@ const { renderToStaticMarkup } = await import('react-dom/server');
 const { useSiftView } = await import('../dist/react.mjs');
 const { createSiftView } = await import('../dist/sift-sdk-web.mjs');
 
-const CLIENT = 'https://app.redsift.com';
+const CLIENT = 'https://app.redsift.io';
 
 let hookView = null;
 function Probe() {
@@ -57,6 +57,7 @@ const classView = createSiftView({}, { clientOrigin: CLIENT });
 // Every member of the protocol surface, on both. A member added to one and
 // forgotten on the other fails here.
 const SHARED_MEMBERS = [
+  'registerHostedTool',
   'publish',
   'notifyClient',
   '_initPlugins',
@@ -266,12 +267,37 @@ assert.strictEqual(
   'the probe plugin started'
 );
 
+fakeWindow.top = fakeParent;
+fakeWindow.location.ancestorOrigins = [CLIENT];
+fakeWindow.isSecureContext = true;
+let registered;
+fakeWindow.document.modelContext = {
+  registerTool(tool, options) {
+    registered = { tool, options };
+  },
+};
+const read = {
+  name: 'summary',
+  description: 'Read the current report',
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  annotations: { readOnlyHint: true },
+  execute: () => ({ count: 3 }),
+};
+const call = { signal: new AbortController().signal };
+liveView.registerHostedTool(read);
+const hookRead = registered;
+assert.deepStrictEqual(hookRead.options.exposedTo, [CLIENT]);
+assert.deepStrictEqual(await hookRead.tool.execute({}, call), { count: 3 });
+assert.deepStrictEqual(hookRead.tool.annotations, { readOnlyHint: true });
+
 const beforeUnmount = liveParams;
 TestRenderer.act(() => {
   tree.unmount();
 });
 assert.deepStrictEqual(windowListeners, [], 'unmount removes the listener');
 assert.strictEqual(probeStopped, true, 'unmount stops the plugins');
+assert.ok(hookRead.options.signal.aborted);
+await assert.rejects(hookRead.tool.execute({}, call), { name: 'AbortError' });
 assert.strictEqual(stopArgs.contextType, 'view', 'stop gets the context type');
 assert.deepStrictEqual(
   Object.keys(stopArgs.context ?? {}),
@@ -281,6 +307,115 @@ assert.deepStrictEqual(
 
 // ...and the class's teardown agrees, member for member
 let classStopArgs = null;
+for (const shell of [
+  CLIENT,
+  'https://app.alpha.redsift.tech',
+  'https://app.redsift.cloud',
+  'https://app.eu.redsift.cloud',
+  'https://app.us.redsift.cloud',
+]) {
+  fakeWindow.location.ancestorOrigins = [shell];
+  const view = createSiftView({}, { clientOrigin: shell });
+  const revoke = view.registerHostedTool(read);
+  assert.deepStrictEqual(registered.options.exposedTo, [shell]);
+  assert.deepStrictEqual(registered.tool.inputSchema, read.inputSchema);
+  await assert.rejects(
+    registered.tool.execute({}, { signal: AbortSignal.abort() }),
+    { name: 'AbortError' }
+  );
+  revoke();
+  assert.ok(registered.options.signal.aborted);
+  view.registerHostedTool(read);
+  view.destroy();
+  await assert.rejects(registered.tool.execute({}, call), {
+    name: 'AbortError',
+  });
+  assert.equal(view.registerHostedTool(read), undefined);
+}
+fakeWindow.location.ancestorOrigins = [CLIENT];
+// A product-owned review controls the write. The SDK forwards schema, input
+// and the combined signal, whether the caller cancels or the view expires.
+const writingView = createSiftView({}, { clientOrigin: CLIENT });
+let confirm;
+let count = 0;
+let runningSignal;
+const action = {
+  name: 'add_count',
+  description: 'Review an increment',
+  inputSchema: {
+    type: 'object',
+    properties: { amount: { type: 'integer' } },
+    required: ['amount'],
+  },
+  annotations: { consequentialHint: true },
+  async execute({ amount }, { signal }) {
+    if (!Number.isSafeInteger(amount)) throw new Error('Invalid amount');
+    runningSignal = signal;
+    const approved = await new Promise((resolve) => {
+      confirm = resolve;
+    });
+    signal.throwIfAborted();
+    if (approved) count += amount;
+    return { count };
+  },
+};
+const revokeAction = writingView.registerHostedTool(action);
+const write = registered.tool;
+assert.deepStrictEqual(write.annotations, action.annotations);
+assert.deepStrictEqual(write.inputSchema, action.inputSchema);
+await assert.rejects(write.execute({ amount: 'one' }, call), /Invalid amount/);
+let pending = write.execute({ amount: 2 }, call);
+assert.equal(count, 0);
+confirm(false);
+assert.deepStrictEqual(await pending, { count: 0 });
+pending = write.execute({ amount: 2 }, call);
+confirm(true);
+assert.deepStrictEqual(await pending, { count: 2 });
+const invocation = new AbortController();
+pending = write.execute({ amount: 4 }, { signal: invocation.signal });
+invocation.abort();
+assert.ok(runningSignal.aborted);
+confirm(true);
+await assert.rejects(pending, { name: 'AbortError' });
+pending = write.execute({ amount: 8 }, call);
+revokeAction();
+assert.ok(runningSignal.aborted);
+confirm(true);
+await assert.rejects(pending, { name: 'AbortError' });
+assert.equal(count, 2);
+writingView.destroy();
+
+const other = createSiftView({}, { clientOrigin: 'https://other.example' });
+assert.equal(other.registerHostedTool(read), undefined);
+other.destroy();
+const wildcard = createSiftView({}, { clientOrigin: '*' });
+for (const ancestor of [
+  'https://other.example',
+  CLIENT + '.example',
+  CLIENT + ':8443',
+  undefined,
+]) {
+  fakeWindow.location.ancestorOrigins = ancestor ? [ancestor] : [];
+  assert.equal(wildcard.registerHostedTool(read), undefined);
+}
+fakeWindow.location.ancestorOrigins = [CLIENT];
+fakeWindow.top = {};
+assert.equal(wildcard.registerHostedTool(read), undefined);
+fakeWindow.top = fakeParent;
+fakeWindow.isSecureContext = false;
+assert.equal(wildcard.registerHostedTool(read), undefined);
+fakeWindow.isSecureContext = true;
+fakeWindow.document.modelContext.registerTool = (tool, options) => {
+  registered = { tool, options };
+  return Promise.reject(new Error('permission policy'));
+};
+wildcard.registerHostedTool(read);
+await Promise.resolve();
+assert.ok(registered.options.signal.aborted);
+delete fakeWindow.document.modelContext;
+assert.equal(wildcard.registerHostedTool(read), undefined);
+wildcard.destroy();
+
 const teardownView = createSiftView({}, { clientOrigin: CLIENT });
 teardownView._pluginManager._pluginFactory = [
   class extends ProbePlugin {

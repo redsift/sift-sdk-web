@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.0
+
+- Add scoped WebMCP tool registration to both Sift view APIs. Products can define read-only or state-changing tools with input schemas and asynchronous execution. The browser exposes them only to the active approved shell. View teardown or explicit cleanup revokes tools and signals in-flight calls.
+
 ## 3.0.1
 
 - Add `params.completed` to `loadViewCallback`: `false` for an HTML preview

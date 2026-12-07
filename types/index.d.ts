@@ -80,11 +80,29 @@ export interface SetupSyncHistoryRequest {
   initialPath?: string | null;
 }
 
+/** Validate input and authorise the active user before changing product state. */
+export interface HostedToolDefinition<Input extends object = Record<string, unknown>> {
+  name: string;
+  title?: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
+  annotations?: {
+    readOnlyHint?: boolean;
+    consequentialHint?: boolean;
+    untrustedContentHint?: boolean;
+    debugging?: boolean;
+  };
+  execute(input: Input, options: { signal: AbortSignal }): unknown;
+}
+
 /**
  * Base class for a sift's view. Subclass it, or use {@link createSiftView},
  * and implement the lifecycle hooks the client calls.
  */
 export class SiftView {
+  /** Expose a tool to the active Red Sift shell. Revoke it when the authorised scope changes. */
+  registerHostedTool<Input extends object = Record<string, unknown>>(definition: HostedToolDefinition<Input>): (() => void) | undefined;
   /** @throws if no client origin can be resolved — see {@link SiftViewOptions.clientOrigin} */
   constructor(options?: SiftViewOptions);
 
