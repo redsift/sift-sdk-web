@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.1
+
+- Type the optional `credentialChannel` on `PresentViewParams` and document how a mounted view can receive a fresh API token after a 401. SDK 3.1.0 already forwards this field at runtime.
+
 ## 3.1.0
 
 - Add scoped WebMCP tool registration to both Sift view APIs. Products can define read-only or state-changing tools with input schemas and asynchronous execution. The browser exposes them only to the active approved shell. View teardown or explicit cleanup revokes tools and signals in-flight calls.
