@@ -680,3 +680,25 @@ does not match the version in `package.json`; pushes to branches only build.
 ## License
 
 MIT
+
+## Updating credentials in a mounted view
+
+A controller can append `rs-credential-channel=1` to its view HTML URL once
+all of that view's authenticated clients support rotation. A supporting host
+transfers `credentialChannel: { version: 1, port }` in `presentView` params.
+The class and React interfaces both receive the same params. Older hosts omit
+the offer and continue to supply the startup credential.
+
+After binding its request clients, the view sends `{ type: 'ready' }` on the
+port. Revision zero identifies the startup token. The host sends
+`{ type: 'update', revision, token }` on this port. Install each newer
+revision for subsequent requests, then send `{ type: 'ack', revision }`.
+Close the previous port when replacing the presentation.
+
+After a 401 the view can send `{ type: 'refresh', revision }`. Share that
+request among simultaneous failures. A successful refresh delivers an update.
+The host replies with `unchanged`, `denied`, or `unavailable` and the revision
+if it cannot supply a replacement. Retry a read at most once with the current
+credential. Send `{ type: 'rejected', revision }` for a refused replacement so
+the host can check the login session. Preserve cancellation and leave writes
+for an explicit user retry.
