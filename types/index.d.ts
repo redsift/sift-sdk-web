@@ -48,6 +48,8 @@ export interface PresentViewParams {
   client?: string;
   type?: string;
   sizeClass?: string;
+  /** Available when a view requests rs-credential-channel=1. Scoped to this document. */
+  credentialChannel?: { version: 1; port: MessagePort };
   /** Whatever the controller's `loadView` resolved, plus the client's own data. */
   data?: unknown;
   [key: string]: unknown;
