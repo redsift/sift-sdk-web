@@ -67,6 +67,8 @@ export default class SiftView {
       proxy: this._proxy,
       controller: this.controller,
       getTarget: () => this,
+      receiveHostedTool: (method, params) =>
+        this._hostedTools?.receive(method, params),
     });
     this._registerMessageListeners();
   }

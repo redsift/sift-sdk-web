@@ -369,6 +369,22 @@ Call `revoke?.()` when the selection, identity, permissions or data changes. Reg
 
 The shell controls rollout through its iframe permissions policy. The SDK exposes a tool only to the actual direct parent when it is an exact alpha, staging, UK, EU or US Red Sift app origin. A messaging referrer or wildcard cannot add a WebMCP consumer.
 
+#### Under the local Red Sift SDK
+
+The local SDK serves a view from a loopback origin, inside its own host frame, so the native path above never applies there. When the view's client origin is exactly one pinned `http(s)` origin on `localhost`, `127.0.0.1` or `[::1]`, `registerHostedTool` announces the tool to the client instead, and the SDK registers it on its own page. Revoking, cleanup and teardown work the same way. A wildcard, several client origins or any other host never use this channel.
+
+The messages use the usual `{ method, params }` envelope:
+
+| Direction     | Method                 | Params                                                                          |
+| ------------- | ---------------------- | ------------------------------------------------------------------------------- |
+| view → client | `hostedTools.register` | `{ instance, id, tool }`, where `tool` is the definition without `execute`      |
+| view → client | `hostedTools.revoke`   | `{ instance, id }`                                                              |
+| view → client | `hostedTools.result`   | `{ instance, call, ok: true, value }` or `{ instance, call, ok: false, error }` |
+| client → view | `hostedTools.execute`  | `{ instance, id, call, input }`                                                 |
+| client → view | `hostedTools.abort`    | `{ instance, call }`                                                            |
+
+`instance` identifies one view's registrations. The view accepts `execute` and `abort` only from its client window and origin, and only for its own instance. An aborted or revoked call posts no result. `error` is the handler's error message, so keep messages that a handler throws free of credentials and private data, as on the native path. A definition or result that cannot be structured-cloned is not sent.
+
 ### `class SiftView`
 
 `new SiftView({ clientOrigin })` — see [Origin and message

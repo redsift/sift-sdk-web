@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `registerHostedTool` now works under the local Red Sift SDK. When the client origin is a single pinned loopback origin, the view announces each tool to the client and runs the calls it relays, since the native WebMCP path only serves approved Red Sift shells. Production shells are unaffected. See "Under the local Red Sift SDK" in the README.
+
 ## 3.1.1
 
 - Type the optional `credentialChannel` on `PresentViewParams` and document how a mounted view can receive a fresh API token after a 401. SDK 3.1.0 already forwards this field at runtime.
