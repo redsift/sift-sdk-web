@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `registerHostedTool` now works under the local Red Sift SDK. When the client origin is a single pinned loopback origin, the view announces each tool to the client and runs the calls it relays, since the native WebMCP path only serves approved Red Sift shells. Production shells are unaffected. See "Under the local Red Sift SDK" in the README.
+- `registerHostedTool` now works under the local Red Sift SDK. When the view and its single pinned client origin are both loopback origins, the view announces each tool to the client and runs the calls it relays, since the native WebMCP path only serves approved Red Sift shells. Production shells are unaffected. See "Under the local Red Sift SDK" in the README.
 
 ## 3.1.1
 

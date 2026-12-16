@@ -69,6 +69,19 @@ assert.match(id, /^[A-Za-z0-9_.:-]{1,128}$/);
 const definition = { ...read };
 delete definition.execute;
 assert.deepStrictEqual(tool, definition, 'everything but execute is sent');
+const extraView = createSiftView({});
+extraView.registerHostedTool({
+  ...read,
+  name: 'extra',
+  outputSchema: { type: 'object' },
+  render: () => {},
+});
+assert.deepStrictEqual(
+  lastOf('hostedTools.register').msg.params.tool,
+  { ...definition, name: 'extra', outputSchema: { type: 'object' } },
+  'fields WebMCP does not define stay in the view, even uncloneable ones'
+);
+extraView.destroy();
 
 // --- calls ------------------------------------------------------------------
 deliver({
@@ -234,6 +247,13 @@ quiet('the unpinned wildcard', { clientOrigin: '*' });
 quiet('several allowed clients', {
   clientOrigin: [SDK, 'http://127.0.0.1:7438'],
 });
+quiet(
+  'a production view framed by a loopback page',
+  { clientOrigin: SDK },
+  () => {
+    fakeWindow.location.origin = 'https://sift.redsift.cloud';
+  }
+);
 quiet('a view that is not embedded', undefined, () => {
   fakeWindow.parent = fakeWindow;
   globalThis.parent = fakeWindow;

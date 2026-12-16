@@ -11,8 +11,10 @@ const shellOrigins = new Set([
 // The local Red Sift SDK serves a view from a loopback origin and nests it
 // inside its own host frame, so the native path above never applies there.
 // For such a client the view announces its tools over the client channel
-// instead, and the SDK registers them on its own document. A production
-// client is never a loopback origin, so it never sees these messages.
+// instead, and the SDK registers them on its own document. Both the view and
+// its client must be loopback origins, so a production view never announces
+// its tools to whatever local page frames it, and a production client never
+// sees these messages.
 const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 export const HOSTED_TOOL_MESSAGE = /^hostedTools\./;
@@ -39,27 +41,51 @@ function nativeShell(frame, messagePolicy) {
   return shell;
 }
 
-// The client origin, when it is exactly one pinned loopback origin.
-function loopbackClient(frame, messagePolicy) {
-  const origins = messagePolicy.trustedOrigins;
-  if (
-    !origins ||
-    origins.length !== 1 ||
-    messagePolicy.targetOrigin !== origins[0] ||
-    frame === frame.parent
-  )
-    return null;
+// The origin, normalised, when it is an http(s) loopback origin.
+function loopbackOrigin(origin) {
   try {
-    const url = new URL(origins[0]);
+    const url = new URL(origin);
     if (
       (url.protocol === 'http:' || url.protocol === 'https:') &&
       loopbackHosts.has(url.hostname)
     )
       return url.origin;
   } catch {
-    // An unparseable origin is not a loopback client.
+    // An unparseable origin is not a loopback origin.
   }
   return null;
+}
+
+// The client origin, when it is exactly one pinned loopback origin and the
+// view itself is served from a loopback origin.
+function loopbackClient(frame, messagePolicy) {
+  const origins = messagePolicy.trustedOrigins;
+  if (
+    !origins ||
+    origins.length !== 1 ||
+    messagePolicy.targetOrigin !== origins[0] ||
+    frame === frame.parent ||
+    !loopbackOrigin(frame.location?.origin)
+  )
+    return null;
+  return loopbackOrigin(origins[0]);
+}
+
+// The fields of a hosted tool definition the client registers; anything else
+// stays in the view, so it cannot stop the definition from being sent.
+const DEFINITION_FIELDS = [
+  'name',
+  'title',
+  'description',
+  'inputSchema',
+  'outputSchema',
+  'annotations',
+];
+function clientDefinition(definition) {
+  const sent = {};
+  for (const field of DEFINITION_FIELDS)
+    if (definition[field] !== undefined) sent[field] = definition[field];
+  return sent;
 }
 
 function randomId() {
@@ -128,7 +154,7 @@ export function createHostedTools(frame, messagePolicy) {
       }
     };
     try {
-      post(REGISTER, { instance, id, tool: definition });
+      post(REGISTER, { instance, id, tool: clientDefinition(definition) });
     } catch {
       // The definition could not be cloned for the client.
       return;
