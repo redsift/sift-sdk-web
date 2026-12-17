@@ -28,7 +28,7 @@
     "clean": "rm -rf ./dist",
     "prepare": "npm run build && husky",
     "pretest": "npm run build",
-    "test": "node test/smoke.mjs && node test/export-parity.mjs && node test/hook-parity.mjs",
+    "test": "node test/smoke.mjs && node test/export-parity.mjs && node test/hook-parity.mjs && node test/sdk-hosted-tools.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write src/ test/ *.mjs *.md"

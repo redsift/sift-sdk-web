@@ -97,6 +97,7 @@ const useSiftView = (props = {}) => {
       proxy,
       controller,
       getTarget: () => siftViewRef.current,
+      receiveHostedTool: hostedTools.receive,
     });
     window.addEventListener('message', messageHandler, false);
     return () => {

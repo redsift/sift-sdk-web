@@ -21,6 +21,7 @@ import {
   NON_DISPATCHABLE_VIEW_METHODS,
 } from './message-security';
 import { withHashedEmailSubject } from './oauth-options';
+import { HOSTED_TOOL_MESSAGE } from './hosted-tools';
 
 /**
  * The two outbound envelopes. Both are pinned to the resolved target origin,
@@ -129,6 +130,7 @@ export function createMessageDispatcher({
   proxy,
   controller,
   getTarget,
+  receiveHostedTool = () => {},
 }) {
   return function onWindowMessage(e) {
     if (!isTrustedOrigin(policy.trustedOrigins, e.origin)) {
@@ -142,6 +144,11 @@ export function createMessageDispatcher({
       return;
     }
     const { method, params } = data;
+    // Calls into tools the view announced to a local SDK client
+    if (HOSTED_TOOL_MESSAGE.test(method)) {
+      receiveHostedTool(method, params);
+      return;
+    }
     // The controller's messages are relayed by the client but belong to the
     // view's `controller` observable, not to the dispatch table
     if (method === 'notifyView') {

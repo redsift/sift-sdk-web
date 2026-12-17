@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `registerHostedTool` registers through the WebMCP specification's `window.toolManager` when the browser has it, and falls back to Chrome's `document.modelContext` as before. The flat definition is translated to the specification's `naturalLanguageProperties` shape, with `{}` for a missing `outputSchema`.
+- `registerHostedTool` now works under the local Red Sift SDK. When the view and its single pinned client origin are both loopback origins, the view announces each tool to the client and runs the calls it relays, since the native WebMCP path only serves approved Red Sift shells. Production shells are unaffected. See "Under the local Red Sift SDK" in the README.
+
 ## 3.1.1
 
 - Type the optional `credentialChannel` on `PresentViewParams` and document how a mounted view can receive a fresh API token after a 401. SDK 3.1.0 already forwards this field at runtime.
