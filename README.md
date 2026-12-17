@@ -365,6 +365,8 @@ const revoke = view.registerHostedTool({
 
 A state-changing tool uses the same method. Validate the input, check the current user's permissions and use the product's own confirmation UI for consequential actions. Pass the execution signal to pending work and recheck it before committing a confirmed change. Aborting does not roll back a completed write.
 
+The view registers natively through the WebMCP specification's `window.toolManager` when the browser has it, nesting the description and schemas under `naturalLanguageProperties`; a missing `outputSchema` becomes `{}`, which accepts any result. Otherwise it uses Chrome's `document.modelContext`.
+
 Call `revoke?.()` when the selection, identity, permissions or data changes. Register again once the new scope is ready. Cleanup and view teardown revoke outstanding handles and signal active handlers. A missing native API or withheld iframe delegation leaves the ordinary Sift UI available.
 
 The shell controls rollout through its iframe permissions policy. The SDK exposes a tool only to the actual direct parent when it is an exact alpha, staging, UK, EU or US Red Sift app origin. A messaging referrer or wildcard cannot add a WebMCP consumer.

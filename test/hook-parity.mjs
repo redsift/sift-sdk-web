@@ -414,7 +414,50 @@ await Promise.resolve();
 assert.ok(registered.options.signal.aborted);
 delete fakeWindow.document.modelContext;
 assert.equal(wildcard.registerHostedTool(read), undefined);
+
+// The specification's window.toolManager is preferred, with its own shape.
+let managed;
+fakeWindow.toolManager = {
+  registerTool(tool, options) {
+    assert.equal(this, fakeWindow.toolManager, 'called as a method');
+    managed = { tool, options };
+  },
+};
+fakeWindow.document.modelContext = {
+  registerTool() {
+    throw new Error('document.modelContext must not be used');
+  },
+};
+const revokeManaged = wildcard.registerHostedTool({
+  ...read,
+  title: 'Summary',
+});
+assert.deepStrictEqual(managed.options.exposedTo, [CLIENT]);
+assert.equal(managed.tool.name, read.name);
+assert.deepStrictEqual(managed.tool.naturalLanguageProperties, {
+  title: 'Summary',
+  description: read.description,
+  inputSchema: read.inputSchema,
+  outputSchema: {},
+  annotations: read.annotations,
+});
+assert.deepStrictEqual(await managed.tool.execute({}, call), { count: 3 });
+const outputSchema = { type: 'object' };
+wildcard.registerHostedTool({ ...read, name: 'typed', outputSchema });
+assert.deepStrictEqual(
+  managed.tool.naturalLanguageProperties.outputSchema,
+  outputSchema
+);
+revokeManaged();
+assert.ok(
+  !managed.options.signal.aborted,
+  'revoking one tool leaves the others'
+);
 wildcard.destroy();
+assert.ok(managed.options.signal.aborted);
+await assert.rejects(managed.tool.execute({}, call), { name: 'AbortError' });
+delete fakeWindow.toolManager;
+delete fakeWindow.document.modelContext;
 
 const teardownView = createSiftView({}, { clientOrigin: CLIENT });
 teardownView._pluginManager._pluginFactory = [

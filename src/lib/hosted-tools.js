@@ -88,6 +88,56 @@ function clientDefinition(definition) {
   return sent;
 }
 
+// The browser's native tool registry, taking flat definitions, or null.
+//
+// Two shapes exist while WebMCP is a draft. The specification registers
+// through `window.toolManager.registerTool`, with the description and schemas
+// nested under `naturalLanguageProperties` and an output schema required.
+// Chrome's implementation registers through `document.modelContext` with a
+// flat definition. Prefer the specification's entry point when the browser
+// has it.
+function nativeRegistry(frame) {
+  try {
+    const manager = frame.toolManager;
+    if (typeof manager?.registerTool === 'function')
+      return {
+        registerTool: (tool, options) =>
+          manager.registerTool(toolManagerTool(tool), options),
+      };
+  } catch {
+    // Fall through to Chrome's entry point.
+  }
+  try {
+    const context = frame.document.modelContext;
+    if (typeof context?.registerTool === 'function') return context;
+  } catch {
+    // A policy-restricted document can deny access to the API.
+  }
+  return null;
+}
+
+// The specification's tool shape. An absent output schema becomes `{}`,
+// which accepts any result.
+function toolManagerTool({
+  name,
+  title,
+  description,
+  inputSchema,
+  outputSchema,
+  annotations,
+  execute,
+}) {
+  const naturalLanguageProperties = {
+    description,
+    inputSchema,
+    outputSchema: outputSchema ?? {},
+  };
+  if (title !== undefined) naturalLanguageProperties.title = title;
+  if (annotations !== undefined)
+    naturalLanguageProperties.annotations = annotations;
+  return { name, naturalLanguageProperties, execute };
+}
+
 function randomId() {
   return (
     globalThis.crypto?.randomUUID?.() ??
@@ -111,8 +161,8 @@ export function createHostedTools(frame, messagePolicy) {
       controller?.abort();
     };
     try {
-      const context = frame.document.modelContext;
-      if (typeof context?.registerTool !== 'function') return;
+      const context = nativeRegistry(frame);
+      if (!context) return;
       controller = new AbortController();
       registrations.add(revoke);
       const tool = {
